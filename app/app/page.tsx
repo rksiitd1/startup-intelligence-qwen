@@ -1,15 +1,19 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { supabase, signOut, isAdmin } from '@/lib/auth'
+import { useRouter } from 'next/navigation'
+import { FundingDeal, ScraperStatus } from '@/lib/types'
 import * as XLSX from 'xlsx'
 import Papa from 'papaparse'
-import { FundingDeal } from '@/lib/types'
 
 export default function Dashboard() {
   const [deals, setDeals] = useState<FundingDeal[]>([])
   const [loading, setLoading] = useState(true)
   const [scraperRunning, setScraperRunning] = useState(false)
-  const [lastRun, setLastRun] = useState<string | null>(null)
+  const [scraperStatus, setScraperStatus] = useState<ScraperStatus | null>(null)
+  const [isAdminUser, setIsAdminUser] = useState(false)
+  const router = useRouter()
   
   // Filters
   const [searchTerm, setSearchTerm] = useState('')
@@ -19,8 +23,21 @@ export default function Dashboard() {
   const [endDate, setEndDate] = useState('')
 
   useEffect(() => {
+    checkAuth()
     fetchDeals()
+    fetchScraperStatus()
   }, [])
+
+  async function checkAuth() {
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session) {
+      router.push('/auth')
+      return
+    }
+    
+    const admin = await isAdmin()
+    setIsAdminUser(admin)
+  }
 
   async function fetchDeals() {
     try {
@@ -34,6 +51,16 @@ export default function Dashboard() {
     }
   }
 
+  async function fetchScraperStatus() {
+    try {
+      const res = await fetch('/api/scraper/status')
+      const data = await res.json()
+      setScraperStatus(data.status)
+    } catch (error) {
+      console.error('Error fetching scraper status:', error)
+    }
+  }
+
   async function runScraper() {
     setScraperRunning(true)
     try {
@@ -42,6 +69,7 @@ export default function Dashboard() {
       if (data.success) {
         alert(`Successfully scraped ${data.dealsAdded} deals!`)
         fetchDeals()
+        fetchScraperStatus()
       } else {
         alert('Scraper failed: ' + data.error)
       }
@@ -50,6 +78,11 @@ export default function Dashboard() {
     } finally {
       setScraperRunning(false)
     }
+  }
+
+  async function handleSignOut() {
+    await signOut()
+    router.push('/auth')
   }
 
   function exportToCSV() {
@@ -120,10 +153,13 @@ export default function Dashboard() {
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="flex justify-between items-center mb-8">
-          <h1 className="text-3xl font-bold text-gray-900">
-            🚀 Indian Startup Funding Tracker
-          </h1>
-          <div className="flex gap-4">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900">
+              🚀 Indian Startup Funding Tracker
+            </h1>
+            <p className="text-gray-500 mt-1">Track weekly funding data from Inc42</p>
+          </div>
+          <div className="flex gap-4 items-center">
             <button
               onClick={runScraper}
               disabled={scraperRunning}
@@ -143,8 +179,54 @@ export default function Dashboard() {
             >
               Export Excel
             </button>
+            {isAdminUser && (
+              <button
+                onClick={() => router.push('/admin')}
+                className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700"
+              >
+                Admin
+              </button>
+            )}
+            <button
+              onClick={handleSignOut}
+              className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
+            >
+              Sign Out
+            </button>
           </div>
         </div>
+
+        {/* Scraper Status */}
+        {scraperStatus && (
+          <div className="bg-white p-4 rounded-lg shadow mb-8">
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-sm text-gray-500">Last Run: </span>
+                <span className="font-medium">
+                  {scraperStatus.last_run 
+                    ? new Date(scraperStatus.last_run).toLocaleString() 
+                    : 'Never'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-gray-500">Status: </span>
+                <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
+                  scraperStatus.status === 'success' ? 'bg-green-100 text-green-800' :
+                  scraperStatus.status === 'running' ? 'bg-blue-100 text-blue-800' :
+                  scraperStatus.status === 'failed' ? 'bg-red-100 text-red-800' :
+                  'bg-gray-100 text-gray-800'
+                }`}>
+                  {scraperStatus.status}
+                </span>
+                {scraperStatus.deals_added > 0 && (
+                  <span className="text-sm text-gray-500">
+                    (+{scraperStatus.deals_added} deals)
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Stats */}
         <div className="grid grid-cols-4 gap-4 mb-8">
@@ -175,8 +257,8 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="bg-white p-4 rounded-lg shadow">
-            <div className="text-sm text-gray-500">Last Run</div>
-            <div className="text-sm font-medium">{lastRun || 'Never'}</div>
+            <div className="text-sm text-gray-500">Sectors</div>
+            <div className="text-2xl font-bold">{sectors.length}</div>
           </div>
         </div>
 

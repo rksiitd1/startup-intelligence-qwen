@@ -1,64 +1,260 @@
-🚀 Prompt: Indian Startup Funding Tracker Web App
-Overview
-Build a full-stack web application for a small team that automatically tracks and displays Indian startup funding data scraped from Inc42's weekly "Funding Galore" articles (published at https://inc42.com/tag/funding-galore/). All data from January 2026 onwards must be captured and preserved.
+# 🚀 Indian Startup Funding Tracker
 
-Scraping Logic
-The scraper must replicate the logic from https://github.com/rksiitd1/fund-news/blob/main/scraper.py exactly:
+A full-stack web application for tracking Indian startup funding data from Inc42's weekly "Funding Galore" articles.
 
-Visit https://inc42.com/tag/funding-galore/ and detect the latest weekly article link
-Scrape the article page to extract a structured table of funding deals
-For each deal, extract:
+## Features
 
-Startup name
-Funding amount
-Funding stage (Seed, Series A, Series B, etc.)
-Sector / Industry
-Investor names
-Date of funding
+- **Automated Scraping**: Weekly scraping of Inc42's Funding Galore articles (replicates logic from https://github.com/rksiitd1/fund-news/blob/main/scraper.py)
+- **Backfill Support**: Captures all data from January 2026 onwards
+- **Dashboard**: Clean, searchable interface with filters and sorting
+- **Export**: Download data as CSV or Excel (.xlsx)
+- **Email Alerts**: Notifications when new data is scraped (Resend/SendGrid support)
+- **Team Access**: Supabase Auth with admin/member roles
+- **Duplicate Prevention**: Smart deduplication based on startup name, amount, and date
+- **Anti-Scraping Handling**: Retries, delays, and proper user-agent headers
 
+## Tech Stack
 
-Store all extracted records in a Supabase database, avoiding duplicates
-Backfill and preserve all articles from January 2026 onwards
+| Layer | Technology |
+|-------|------------|
+| Frontend | Next.js 14 + Tailwind CSS |
+| Backend | Next.js API Routes |
+| Database | Supabase (PostgreSQL) |
+| Scraper | Python (BeautifulSoup, requests, pandas) |
+| Auth | Supabase Auth |
+| Email | Resend / SendGrid |
+| Scheduling | GitHub Actions cron |
 
+## Setup Instructions
 
-Scraper Trigger
+### 1. Prerequisites
 
-Automatic: Run every week via a scheduled cron job (e.g. every Monday morning)
-Manual override: A "Run Scraper Now" button in the app UI that triggers it on demand
-Show last-run timestamp and status (success / failed / in-progress) in the UI
+- Node.js 18+ 
+- Python 3.8+
+- Supabase account (free tier works)
+- Git
 
+### 2. Database Setup
 
-Dashboard (Frontend)
-A clean, searchable data table showing all funding deals with:
+1. Create a new project at [supabase.com](https://supabase.com)
+2. Go to SQL Editor in your Supabase dashboard
+3. Copy and run the entire contents of `supabase_schema.sql`
+4. Note your project URL and API keys (Settings → API)
 
-Filters: Date range, Funding stage, Sector/Industry, Investor name
-Columns: Startup name, Amount, Stage, Sector, Investors, Date
-Search bar: Full-text search across all fields
-Sorting: Click any column header to sort
-Export button: Download filtered/full data as CSV or Excel (.xlsx)
+### 3. Environment Variables
 
+Create `.env.local` in the `/app` directory:
 
-Alerts & Notifications
+```bash
+cd app
+cp .env.local.example .env.local
+```
 
-When new funding data is scraped, send an email digest to all team members
-Email should include a summary table of new deals added in that run
-Use a service like Resend, SendGrid, or Nodemailer
-Team member emails should be configurable in an admin settings page
+Edit `.env.local` with your credentials:
 
+```bash
+# Supabase Configuration
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 
-Auth & Access
+# Email Provider (optional - for notifications)
+RESEND_API_KEY=re_xxxxxxxxxxxxx
 
-Simple team login (email + password) — no public access
-Use Supabase Auth or NextAuth
-Admin role can manage team members and email settings
+# Application
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+```
 
+### 4. Install Dependencies
 
-Tech Stack (Recommended)
-LayerSuggestionFrontendNext.js + Tailwind CSSBackend/APINext.js API routes or FastAPIScraperPython (BeautifulSoup / Playwright)DatabaseSupabase (PostgreSQL)AuthSupabase AuthSchedulerGitHub Actions cron / Vercel Cron / RailwayEmailResend or SendGridExportxlsx or papaparse library
+**Node.js:**
+```bash
+cd app
+npm install
+```
 
-Key Constraints
+**Python:**
+```bash
+cd scraper
+pip install requests beautifulsoup4 pandas
+```
 
-Must handle Inc42's anti-scraping gracefully (retries, delays, user-agent headers)
-New weekly articles must be auto-detected — no hardcoded URLs
-No duplicate entries in the database
-Data from Jan 2026 must be backfilled on first setup
+### 5. Run Development Server
+
+```bash
+cd app
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000)
+
+### 6. First-Time Setup
+
+1. Visit `/auth` to create your admin account
+2. After signing up, manually add yourself as an admin in Supabase:
+   - Go to Supabase Dashboard → Table Editor → `team_members`
+   - Add a new row with your email and role = `admin`
+3. Navigate to `/app` to access the dashboard
+
+## Usage
+
+### Manual Scraper Run
+
+Click **"Run Scraper Now"** button on the dashboard to trigger scraping immediately.
+
+### Automatic Weekly Scraping
+
+The GitHub Actions workflow runs every Monday at 9 AM UTC. To set up:
+
+1. Push code to GitHub
+2. Go to repository Settings → Secrets and variables → Actions
+3. Add secret: `APP_URL` = your deployed app URL (e.g., `https://your-app.vercel.app`)
+4. The workflow will automatically trigger weekly
+
+To manually trigger: Go to Actions → "Weekly Scraper" → "Run workflow"
+
+### Admin Panel
+
+Access `/admin` (admin only) to:
+- Add/remove team members
+- Configure email notifications (Resend or SendGrid)
+- Manage API keys
+
+### Email Notifications
+
+When new deals are scraped, team members receive an email digest with:
+- Summary of new deals added
+- HTML table with startup details
+- Link to view dashboard
+
+Configure in Admin panel:
+1. Choose provider (Resend recommended)
+2. Enter API key
+3. Set from email (must be verified domain for Resend)
+
+## Project Structure
+
+```
+/workspace
+├── app/                        # Next.js application
+│   ├── api/                    # API routes
+│   │   ├── deals/             # GET /api/deals
+│   │   ├── scraper/           # POST /api/scraper, GET /api/scraper/status
+│   │   └── admin/             # Team & email settings APIs
+│   ├── app/                   # Pages
+│   │   ├── auth/             # Login/signup page
+│   │   ├── admin/            # Admin panel
+│   │   ├── layout.tsx
+│   │   └── page.tsx          # Main dashboard
+│   ├── lib/                  # Utilities
+│   │   ├── database.ts       # Supabase client & DB ops
+│   │   ├── auth.ts           # Auth helpers
+│   │   └── types.ts          # TypeScript interfaces
+│   ├── .env.local.example
+│   └── package.json
+├── scraper/                   # Python scraper
+│   ├── scraper.py            # Main scraping logic
+│   └── scraped_deals.csv     # Output file
+├── .github/workflows/
+│   └── scraper.yml           # Weekly cron job
+├── supabase_schema.sql       # Database schema
+└── readme.md
+```
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/deals` | Returns all funding deals |
+| POST | `/api/scraper` | Triggers scraper |
+| GET | `/api/scraper/status` | Gets last scraper run status |
+| GET | `/api/admin/team` | Lists team members |
+| POST | `/api/admin/team` | Adds team member |
+| DELETE | `/api/admin/team?id=` | Removes team member |
+| GET | `/api/admin/email` | Gets email settings |
+| POST | `/api/admin/email` | Updates email settings |
+
+## Database Schema
+
+### Tables
+
+- **funding_deals**: All funding records
+  - Unique constraint on (startup_name, funding_amount, funding_date)
+  
+- **scraper_status**: Tracks scraper execution history
+  
+- **team_members**: User emails and roles (admin/member)
+
+- **email_settings**: Email provider configuration
+
+### Indexes
+
+Optimized queries for:
+- Date range filtering
+- Stage filtering
+- Sector filtering
+- Startup name search
+
+## Data Flow
+
+1. **Scraper Triggered** (manual or cron)
+2. **Fetch Articles** from inc42.com/tag/funding-galore/
+3. **Parse Tables** extracting deal data
+4. **Filter by Date** (Jan 2026 onwards only)
+5. **Deduplicate** against existing records
+6. **Insert New Deals** into Supabase
+7. **Send Emails** if new deals found
+8. **Update Status** in scraper_status table
+
+## Troubleshooting
+
+### Scraper not working
+- Ensure Python dependencies installed: `pip install requests beautifulsoup4 pandas`
+- Check if Inc42 website is accessible
+- Verify scraper path in `/api/scraper/route.ts`
+- Check server logs for Python execution errors
+
+### No data showing
+- Run scraper manually first via "Run Scraper Now" button
+- Check Supabase connection in environment variables
+- Verify database tables exist (run schema SQL)
+
+### Auth issues
+- Ensure Supabase project is active
+- Check anon key and service role key are correct
+- Verify RLS policies are set up correctly
+
+### Email not sending
+- Verify API key is correct for chosen provider
+- For Resend: ensure from email domain is verified
+- Check team_members table has emails
+
+### Deployment issues
+- **Vercel**: Add environment variables in project settings; note that Python execution may require a separate service
+- **Railway/Render**: Use their environment variable UI; these platforms support Python better
+- Consider running scraper as separate service (e.g., GitHub Actions, cron job on VPS)
+
+## Deployment Recommendations
+
+### Option 1: Vercel + External Scraper
+- Deploy Next.js app to Vercel
+- Run scraper via GitHub Actions (already configured)
+- Actions calls deployed API endpoint
+
+### Option 2: Railway/Render (Full Stack)
+- Deploy entire app including Python runtime
+- Single deployment handles everything
+- Better for scraper execution
+
+### Option 3: Separate Services
+- Frontend: Vercel/Netlify
+- API/Scraper: Railway/Heroku/AWS Lambda
+- Database: Supabase
+
+## License
+
+MIT
+
+## Credits
+
+Scraper logic replicates: https://github.com/rksiitd1/fund-news/blob/main/scraper.py
